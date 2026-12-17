@@ -1,0 +1,68 @@
+# ---------------------------------------------------------------------------
+# Secrets, credentials and personal configuration — never commit these.
+# ---------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+*.env
+!*.env.example
+.env.local
+.env.production
+.env.development
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+credentials*.json
+service-account*.json
+token*.json
+.netrc
+.npmrc
+.pypirc
+
+# Local data: databases, analysis reports, caches and sessions
+backend/data/
+data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+reports/
+exports/
+*.session
+.cache/
+.token-cache/
+
+# Logs
+*.log
+logs/
+
+# Personal editor / OS configuration
+.vscode/
+.idea/
+*.code-workspace
+.DS_Store
+Thumbs.db
+desktop.ini
+.claude/settings.local.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Node / build output
+node_modules/
+.node/
+frontend/dist/
+dist/
+*.tsbuildinfo
+coverage/
