@@ -41,7 +41,7 @@ ALLOWED = {".env.example", "env.example"}
 TEXT_LIMIT = 2_000_000
 # Files that intentionally contain example/test secret *patterns* (fakes used to test the scanner itself).
 PATTERN_FIXTURES = {"backend/tests/test_security.py", "backend/tests/test_pipeline.py", "backend/tests/test_publish_scan.py",
-                    "backend/app/security.py"}
+                    "backend/tests/test_tools.py", "backend/tests/test_credentials_file.py", "backend/app/security.py"}
 
 
 def is_forbidden(rel: str) -> bool:
@@ -122,8 +122,11 @@ def private_identifiers() -> dict[str, str]:
     return ids
 
 
-def scan_text(rel: str, text: str, hashes: dict[str, str], ids: dict[str, str], problems: list[str]) -> None:
-    if rel.replace("\\", "/") not in PATTERN_FIXTURES:
+def scan_text(rel: str, text: str, hashes: dict[str, str], ids: dict[str, str], problems: list[str],
+              path: str | None = None) -> None:
+    """`path` is the repository file the text came from (history scans), used for the fixture exemption.
+    Fixture files are still checked for your real credentials and private identifiers."""
+    if (path or rel).replace("\\", "/") not in PATTERN_FIXTURES:
         for hit in security.find_secrets(text):
             problems.append(f"{rel}:{hit.line}: possible {hit.kind} (value not shown)")
         for m in ENV_ASSIGN.finditer(text):
@@ -200,17 +203,24 @@ def main() -> int:
             scan_text(rel, text, hashes, ids, problems)
         if in_git and not args.no_history:
             history = git("log", "--all", "-p", "--no-color", "--unified=0") or ""
-            current = "history"
+            commit, path = "history", ""
             buf: list[str] = []
+
+            def flush() -> None:
+                if buf:
+                    scan_text(f"{commit}:{path}", "\n".join(buf), hashes, ids, problems, path=path)
+                buf.clear()
+
             for line in history.splitlines():
                 if line.startswith("commit "):
-                    if buf:
-                        scan_text(current, "\n".join(buf), hashes, ids, problems)
-                    current, buf = f"history@{line.split()[1][:10]}", []
-                elif line.startswith("+") and not line.startswith("+++"):
+                    flush()
+                    commit = f"history@{line.split()[1][:10]}"
+                elif line.startswith("+++ "):
+                    flush()
+                    path = line[6:] if line.startswith("+++ b/") else line[4:]
+                elif line.startswith("+"):
                     buf.append(line[1:])
-            if buf:
-                scan_text(current, "\n".join(buf), hashes, ids, problems)
+            flush()
 
     if problems:
         print("Secret / privacy scan FAILED:\n  " + "\n  ".join(sorted(set(problems))))
