@@ -53,3 +53,45 @@ jobs:
           }
       - name: Secret scan
         run: python scripts/scan_secrets.py
+
+  installers:
+    name: One-line installer (${{ matrix.os }})
+    needs: test
+    if: github.event_name == 'push'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    env:
+      GHI_NO_START: "1"
+      GHI_BRANCH: ${{ github.ref_name }}
+      GHI_DISABLE_DESKTOP: "1"
+    steps:
+      - name: Install (Linux)
+        if: runner.os == 'Linux'
+        run: curl -fsSL "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/install.sh" | bash
+      - name: Install (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $s = Invoke-RestMethod "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/install.ps1"
+          Invoke-Expression $s
+      - name: Start and check (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          cd ~/github-intelligence && (./start.sh --no-open > app.log 2>&1 &)
+          for i in $(seq 90); do curl -fs http://127.0.0.1:8765/api/version && break; sleep 2; done
+          curl -fs http://127.0.0.1:8765/api/version | grep -q '"version"' || { cat app.log; exit 1; }
+          curl -fs -o /dev/null http://127.0.0.1:8765/ci
+          test -x ~/.local/bin/github-intelligence
+      - name: Start and check (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $dir = Join-Path $HOME "GitHubIntelligence"
+          Start-Process -FilePath (Join-Path $dir "backend\.venv\Scripts\python.exe") -ArgumentList "-m","app.main" -WorkingDirectory (Join-Path $dir "backend")
+          $ok = $false
+          for ($i = 0; $i -lt 90; $i++) { try { Invoke-RestMethod http://127.0.0.1:8765/api/version; $ok = $true; break } catch { Start-Sleep 2 } }
+          if (-not $ok) { throw "The app did not start" }
+          Invoke-WebRequest http://127.0.0.1:8765/ci -UseBasicParsing | Out-Null
